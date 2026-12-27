@@ -8,9 +8,18 @@ public class trafficmanager : MonoBehaviour
     [SerializeField] GameObject[] gaadi;
     [SerializeField] carscripts carscripts;
     private float dynamictimer =2f;
+    private float[] laneXPositions;
 
     void Start()
     {
+        // Lane X positions, ordered left to right. The lanes only move along Z.
+        laneXPositions = new float[lane.Length];
+        for (int i = 0; i < lane.Length; i++)
+        {
+            laneXPositions[i] = lane[i].position.x;
+        }
+        System.Array.Sort(laneXPositions);
+
         StartCoroutine(traffic());
     }
     IEnumerator traffic()
@@ -31,7 +40,14 @@ public class trafficmanager : MonoBehaviour
 
         int randomlane = Random.Range(0, lane.Length);
         int randomgaadi = Random.Range(0, gaadi.Length);
-        Instantiate(gaadi[randomgaadi], lane[randomlane].position, Quaternion.identity);
+        GameObject spawned = Instantiate(gaadi[randomgaadi], lane[randomlane].position, Quaternion.identity);
+
+        gaadi vehicle = spawned.GetComponentInChildren<gaadi>();
+        if (vehicle != null)
+        {
+            int laneIndex = System.Array.IndexOf(laneXPositions, lane[randomlane].position.x);
+            vehicle.SetUpLanes(laneXPositions, laneIndex, carscripts.transform);
+        }
     }
    
 }

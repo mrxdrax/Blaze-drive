@@ -711,7 +711,7 @@ GameObject:
   - component: {fileID: 6989433305171198849}
   m_Layer: 0
   m_Name: TransportTruck
-  m_TagString: Untagged
+  m_TagString: DEATH
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0

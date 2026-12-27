@@ -33,6 +33,13 @@ public class carscripts : MonoBehaviour
     public TextMeshProUGUI finalScoreText;
     public canvamanager canvasManager;
 
+    [Header("Launch Boost (speed as shown on the HUD)")]
+    [SerializeField] private float launchBoost = 3f;
+    [SerializeField] private float launchBoostEndSpeed = 15f;
+
+    [Header("Mobile Controls")]
+    [SerializeField] private PedalButton brakePedal;
+
     [Header("VFX Particle Systems")]
     public ParticleSystem leftExhaustFlame;
     public ParticleSystem rightExhaustFlame;
@@ -40,10 +47,23 @@ public class carscripts : MonoBehaviour
     public ParticleSystem rightTireSmoke;
     public ParticleSystem collisionSparks;
 
+    [Header("Audio")]
+    [SerializeField] private AUDIOMANAGER audioManager;
+
+    [SerializeField] private float peakExhaustSpeed = 75f;
+    [SerializeField] private float minExhaustRate = 25f;
+    [SerializeField] private float maxExhaustRate = 95f;
+    [SerializeField] private float minExhaustSize = 0.22f;
+    [SerializeField] private float maxExhaustSize = 0.45f;
+    [SerializeField] private float minExhaustSpeed = 6f;
+    [SerializeField] private float maxExhaustSpeed = 14f;
+
     private ParticleSystem.EmissionModule leftExhaustEmission, rightExhaustEmission;
     private ParticleSystem.EmissionModule leftSmokeEmission, rightSmokeEmission;
+    private ParticleSystem.MainModule leftExhaustMain, rightExhaustMain;
 
     private bool isCrashed = false;
+    private bool isNewHighScore = false;
 
     void Start()
     {
@@ -55,9 +75,15 @@ public class carscripts : MonoBehaviour
 
         rigidbody.centerOfMass = centremass.localPosition;
 
+        if (audioManager == null)
+        {
+            audioManager = FindFirstObjectByType<AUDIOMANAGER>();
+        }
+
         if (leftExhaustFlame != null)
         {
             leftExhaustEmission = leftExhaustFlame.emission;
+            leftExhaustMain = leftExhaustFlame.main;
             leftExhaustEmission.rateOverTime = 0f;
             leftExhaustFlame.Play();
         }
@@ -65,6 +91,7 @@ public class carscripts : MonoBehaviour
         if (rightExhaustFlame != null)
         {
             rightExhaustEmission = rightExhaustFlame.emission;
+            rightExhaustMain = rightExhaustFlame.main;
             rightExhaustEmission.rateOverTime = 0f;
             rightExhaustFlame.Play();
         }
@@ -94,6 +121,7 @@ public class carscripts : MonoBehaviour
         if (isCrashed)
         {
             UpdateVFX();
+            UpdateAudio();
             return;
         }
 
@@ -104,6 +132,20 @@ public class carscripts : MonoBehaviour
         applybrakes();
         powersteering();
         UpdateVFX();
+        UpdateAudio();
+    }
+
+    private void UpdateAudio()
+    {
+        if (audioManager == null) return;
+
+        float currentSpeed = findspeed();
+        audioManager.UpdateEngineAudio(Mathf.Clamp01(currentSpeed / peakExhaustSpeed), verticalinput > 0.05f, isCrashed);
+
+        bool isSkidding = !isCrashed &&
+            ((Mathf.Abs(horizontalinput) > 0.2f && currentSpeed > 15f) ||
+             (IsBraking() && currentSpeed > 10f));
+        audioManager.UpdateTireScreech(isSkidding);
     }
 
     private void UpdateVFX()
@@ -134,24 +176,42 @@ public class carscripts : MonoBehaviour
         }
 
         float currentSpeed = findspeed();
-        float exhaustRate = verticalinput > 0.1f || currentSpeed > 45f
-            ? Mathf.Lerp(15f, 45f, Mathf.Clamp01(currentSpeed / 90f))
-            : 0f;
-        bool emitTireSmoke =
-            (Mathf.Abs(horizontalinput) > 0.35f && currentSpeed > 25f) ||
-            (Input.GetKey(KeyCode.Space) && currentSpeed > 20f);
+        bool isAccelerating = verticalinput > 0.05f;
+        bool boostTireSmoke =
+            (Mathf.Abs(horizontalinput) > 0.15f && currentSpeed > 10f) ||
+            (IsBraking() && currentSpeed > 10f);
+        float smokeRate = boostTireSmoke ? 85f : currentSpeed > 12f ? 30f : 0f;
 
         if (leftExhaustFlame != null)
         {
-            leftExhaustEmission.rateOverTime = exhaustRate;
+            if (isAccelerating)
+            {
+                float speedFactor = Mathf.Clamp01(currentSpeed / peakExhaustSpeed);
+                leftExhaustEmission.rateOverTime = Mathf.Lerp(minExhaustRate, maxExhaustRate, speedFactor);
+                leftExhaustMain.startSize = Mathf.Lerp(minExhaustSize, maxExhaustSize, speedFactor);
+                leftExhaustMain.startSpeed = Mathf.Lerp(minExhaustSpeed, maxExhaustSpeed, speedFactor);
+            }
+            else
+            {
+                leftExhaustEmission.rateOverTime = 0f;
+            }
         }
 
         if (rightExhaustFlame != null)
         {
-            rightExhaustEmission.rateOverTime = exhaustRate;
+            if (isAccelerating)
+            {
+                float speedFactor = Mathf.Clamp01(currentSpeed / peakExhaustSpeed);
+                rightExhaustEmission.rateOverTime = Mathf.Lerp(minExhaustRate, maxExhaustRate, speedFactor);
+                rightExhaustMain.startSize = Mathf.Lerp(minExhaustSize, maxExhaustSize, speedFactor);
+                rightExhaustMain.startSpeed = Mathf.Lerp(minExhaustSpeed, maxExhaustSpeed, speedFactor);
+            }
+            else
+            {
+                rightExhaustEmission.rateOverTime = 0f;
+            }
         }
 
-        float smokeRate = emitTireSmoke ? 35f : 0f;
         if (leftTireSmoke != null)
         {
             leftSmokeEmission.rateOverTime = smokeRate;
@@ -169,9 +229,15 @@ public class carscripts : MonoBehaviour
         horizontalinput = SimpleInput.GetAxis("Horizontal");
     }
 
+    // Space on keyboard, or the on-screen brake pedal.
+    private bool IsBraking()
+    {
+        return Input.GetKey(KeyCode.Space) || (brakePedal != null && brakePedal.IsPressed);
+    }
+
     void applybrakes()
     {
-        if (Input.GetKey(KeyCode.Space))
+        if (IsBraking())
         {
             frontleftwheel.brakeTorque = 1000f;
             frontrightwheel.brakeTorque = 1000f;
@@ -189,8 +255,16 @@ public class carscripts : MonoBehaviour
 
     void motorforce()
     {
-        frontrightwheel.motorTorque = carspeed * verticalinput;
-        frontleftwheel.motorTorque = carspeed * verticalinput;
+        float torque = carspeed * verticalinput;
+
+        // Extra pull from a standstill, easing back to normal torque by launchBoostEndSpeed. Forward only.
+        if (verticalinput > 0f)
+        {
+            torque *= Mathf.Lerp(launchBoost, 1f, findspeed() / launchBoostEndSpeed);
+        }
+
+        frontrightwheel.motorTorque = torque;
+        frontleftwheel.motorTorque = torque;
     }
 
     void steering()
@@ -228,7 +302,7 @@ public class carscripts : MonoBehaviour
     {
         if (isCrashed) return 0f;
 
-        float speed = rigidbody.velocity.magnitude * 2.23693629f;
+        float speed = rigidbody.linearVelocity.magnitude * 2.23693629f;
         return speed;
     }
 
@@ -250,7 +324,7 @@ public class carscripts : MonoBehaviour
 
         if (collision.gameObject.CompareTag("DEATH"))
         {
-            Debug.Log("Game Over!");
+            Debug.Log("Game Over! Hit: " + collision.gameObject.name);
             TriggerCrashSequence();
         }
     }
@@ -258,10 +332,21 @@ public class carscripts : MonoBehaviour
     private void TriggerCrashSequence()
     {
         isCrashed = true;
-        rigidbody.velocity = Vector3.zero;
+        rigidbody.linearVelocity = Vector3.zero;
         rigidbody.angularVelocity = Vector3.zero;
         rigidbody.isKinematic = true;
         UpdateVFX();
+
+        if (audioManager != null)
+        {
+            audioManager.PlayCrashSFX();
+        }
+
+        // Saved at the moment of impact, so leaving before the panel appears keeps the record.
+        if (canvasManager != null)
+        {
+            isNewHighScore = canvasManager.TrySaveHighScore();
+        }
 
         gaadi[] trafficVehicles = FindObjectsOfType<gaadi>();
         foreach (gaadi trafficVehicle in trafficVehicles)
@@ -289,7 +374,10 @@ public class carscripts : MonoBehaviour
 
         if (finalScoreText != null && canvasManager != null)
         {
-            finalScoreText.text = "SCORE: " + Mathf.FloorToInt(canvasManager.score).ToString();
+            int finalScore = canvasManager.FinalScore;
+            finalScoreText.text = isNewHighScore
+                ? "SCORE: " + finalScore + "\n<color=#FFD700>NEW BEST: " + finalScore + "!</color>"
+                : "SCORE: " + finalScore + "\nBEST: " + canvasManager.HighScore;
         }
 
         if (gameOverPanel != null)
