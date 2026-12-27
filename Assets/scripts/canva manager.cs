@@ -12,7 +12,7 @@ public class canvamanager : MonoBehaviour
     private float speed = 0f;
     public float score = 0f;
 
-    private const string HighScoreKey = "BlazeDrive_HighScore";
+    public const string HighScoreKey = "BlazeDrive_HighScore";
 
     public int FinalScore => Mathf.Max(0, Mathf.FloorToInt(score));
     public int HighScore => PlayerPrefs.GetInt(HighScoreKey, 0);

@@ -37,6 +37,16 @@ public class carscripts : MonoBehaviour
     [SerializeField] private float launchBoost = 3f;
     [SerializeField] private float launchBoostEndSpeed = 15f;
 
+    [Header("Handling (speed as shown on the HUD)")]
+    [SerializeField] private float lowSpeedGrip = 1.9f;
+    [SerializeField] private float highSpeedGrip = 2.3f;
+    [SerializeField] private float steerReduceStartSpeed = 20f;
+    [SerializeField] private float steerReduceEndSpeed = 45f;
+    [Range(0.2f, 1f)] [SerializeField] private float highSpeedSteerFactor = 0.5f;
+    [SerializeField] private float stabilityAngularDamping = 1.75f;
+
+    private float appliedGrip;
+
     [Header("Mobile Controls")]
     [SerializeField] private PedalButton brakePedal;
 
@@ -74,6 +84,8 @@ public class carscripts : MonoBehaviour
         }
 
         rigidbody.centerOfMass = centremass.localPosition;
+        rigidbody.angularDamping = stabilityAngularDamping;
+        ApplyGrip(lowSpeedGrip);
 
         if (audioManager == null)
         {
@@ -269,8 +281,36 @@ public class carscripts : MonoBehaviour
 
     void steering()
     {
-        frontleftwheel.steerAngle = steeringangle * horizontalinput;
-        frontrightwheel.steerAngle = steeringangle * horizontalinput;
+        float currentSpeed = findspeed();
+
+        // Full lock when slow, easing down as speed rises so a quick flick cannot spin the car.
+        float steerFactor = Mathf.Lerp(1f, highSpeedSteerFactor,
+            Mathf.InverseLerp(steerReduceStartSpeed, steerReduceEndSpeed, currentSpeed));
+        float angle = steeringangle * steerFactor * horizontalinput;
+        frontleftwheel.steerAngle = angle;
+        frontrightwheel.steerAngle = angle;
+
+        float grip = Mathf.Lerp(lowSpeedGrip, highSpeedGrip, currentSpeed / steerReduceEndSpeed);
+        if (Mathf.Abs(grip - appliedGrip) > 0.02f)
+        {
+            ApplyGrip(grip);
+        }
+    }
+
+    private void ApplyGrip(float grip)
+    {
+        appliedGrip = grip;
+        SetSidewaysStiffness(frontleftwheel, grip);
+        SetSidewaysStiffness(frontrightwheel, grip);
+        SetSidewaysStiffness(backleftwheel, grip);
+        SetSidewaysStiffness(backrightwheel, grip);
+    }
+
+    private static void SetSidewaysStiffness(WheelCollider wheel, float stiffness)
+    {
+        WheelFrictionCurve friction = wheel.sidewaysFriction;
+        friction.stiffness = stiffness;
+        wheel.sidewaysFriction = friction;
     }
 
     void powersteering()

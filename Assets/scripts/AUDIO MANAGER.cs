@@ -9,6 +9,10 @@ public class AUDIOMANAGER : MonoBehaviour
     public AudioSource tireScreechSource;
     public AudioSource crashSfxSource;
 
+    [Header("Weather SFX")]
+    public AudioSource rainAmbientSource;
+    [SerializeField] private float rainVolume = 0.45f;
+
     [SerializeField] private float minEnginePitch = 0.75f;
     [SerializeField] private float maxEnginePitch = 2.1f;
     [SerializeField] private float minEngineVolume = 0.25f;
@@ -94,6 +98,24 @@ public class AUDIOMANAGER : MonoBehaviour
         if (crashSfxSource != null && crashSfxSource.clip != null)
         {
             crashSfxSource.Play();
+        }
+    }
+
+    // Driven by WeatherManager, which already fades the value.
+    public void SetRainIntensity(float intensity)
+    {
+        if (rainAmbientSource == null || rainAmbientSource.clip == null) return;
+
+        rainAmbientSource.volume = rainVolume * Mathf.Clamp01(intensity);
+
+        if (intensity > 0f && !rainAmbientSource.isPlaying)
+        {
+            rainAmbientSource.loop = true;
+            rainAmbientSource.Play();
+        }
+        else if (intensity <= 0f && rainAmbientSource.isPlaying)
+        {
+            rainAmbientSource.Stop();
         }
     }
 
